@@ -2,14 +2,11 @@
    ANÁLISE DE FRAUDE EM TRANSAÇÕES — queries analíticas
    Base: abt_fraude (150.000 linhas × 20 colunas), grão = 1 transação
    Dialeto: BigQuery (GoogleSQL / Standard SQL)
-   Notas de portabilidade ao final do arquivo.
    ===================================================================== */
 
 
 /* ---------------------------------------------------------------------
    1) PANORAMA — tamanho do problema
-   Total de transações, nº de fraudes, taxa (%) e valor financeiro exposto.
-   AVG(fraude) funciona como taxa porque fraude é 0/1.
    --------------------------------------------------------------------- */
 SELECT
     COUNT(*)                                                          AS total,
@@ -21,10 +18,8 @@ SELECT
 FROM `unipds-503513.projeto_fraude.abt_fraude`;
 -- Resultado: 150000 | 7500 | 5.000% | R$547.271,12 | R$72,97 | R$43,52
 
-
 /* ---------------------------------------------------------------------
-   2) FRAUDE POR PAÍS  (JOIN com dimensão + piso de volume)
-   O HAVING descarta praças pequenas demais para uma taxa confiável.
+  FRAUDE POR PAÍS  (JOIN com dimensão + piso de volume)
    --------------------------------------------------------------------- */
 SELECT
     p.nome_pais,
@@ -38,20 +33,9 @@ HAVING COUNT(*) >= 1000
 ORDER BY taxa_fraude_pct DESC;
 -- BR 5,52% (111.628) | AR 3,69% (31.964) | US 3,08% (2.273) | UY 0,98% (2.967)
 
--- Versão sem a dimensão (apenas com a sigla), caso dim_paises não esteja disponível:
-SELECT
-    pais,
-    COUNT(*)                     AS transacoes,
-    ROUND(100.0*AVG(fraude), 2)  AS taxa_fraude_pct
-FROM `unipds-503513.projeto_fraude.abt_fraude`
-GROUP BY pais
-HAVING COUNT(*) >= 1000
-ORDER BY taxa_fraude_pct DESC;
-
-
 /* ---------------------------------------------------------------------
-   3) RISCO CADASTRADO vs. REALIDADE  (JOIN com dim_categorias)
-   Confronta o nivel_risco_categoria pré-cadastrado com a taxa observada.
+   RISCO CADASTRADO vs. REALIDADE  (JOIN com dim_categorias)
+
    --------------------------------------------------------------------- */
 SELECT
     c.nivel_risco_categoria,
@@ -64,8 +48,7 @@ ORDER BY taxa_fraude_pct DESC;
 
 
 /* ---------------------------------------------------------------------
-   4) FRAUDE POR FAIXA DE VALOR  (CASE WHEN)
-   Transforma o valor contínuo em faixas comparáveis.
+   FRAUDE POR FAIXA DE VALOR  (CASE WHEN)
    --------------------------------------------------------------------- */
 
 WITH base AS (
@@ -100,9 +83,7 @@ ORDER BY faixa_valor;
 
 
 /* ---------------------------------------------------------------------
-   5) O SCORE DO MODELO SEPARA FRAUDE?  (NTILE — função de janela)
-   Divide a base em 10 faixas iguais por score e mede a taxa em cada uma.
-   Espera-se que a taxa cresça de forma consistente do decil 1 ao 10.
+   O SCORE DO MODELO SEPARA FRAUDE?
    --------------------------------------------------------------------- */
 WITH faixas AS (
     SELECT
@@ -118,13 +99,11 @@ FROM faixas
 GROUP BY decil
 ORDER BY decil;
 -- 1:2,77  2:4,59  3:3,33  4:0,31  5:0,62  6:1,27  7:2,05  8:5,10  9:8,63  10:21,33
--- Leitura: separa bem só no topo (decil 10 ~= 4x a base); o meio nao e monotonico.
+
 
 
 /* ---------------------------------------------------------------------
-   6) CURVA DE CAPTURA ACUMULADA
-   Ordenando a fila do maior score para o menor, quanto da fraude total
-   é capturada ao revisar os X% de maior risco?
+   CURVA DE CAPTURA ACUMULADA
    --------------------------------------------------------------------- */
 WITH faixas AS (
     SELECT
@@ -149,9 +128,7 @@ ORDER BY decil_desc;
 
 
 /* ---------------------------------------------------------------------
-   7) BÔNUS — FRAUDE POR MÊS  (série temporal)
-   No BigQuery, DATE_TRUNC recebe a data primeiro e o intervalo como
-   palavra-chave (MONTH), diferente do PostgreSQL.
+ FRAUDE POR MÊS  (série temporal)
    --------------------------------------------------------------------- */
 SELECT
     DATE_TRUNC(data_compra, MONTH)  AS mes,
@@ -162,16 +139,3 @@ GROUP BY mes
 ORDER BY mes;
 -- 2020-03: 5,04% (76.961) | 2020-04: 4,96% (73.039) — sem sazonalidade nos 2 meses.
 
-
-/* =====================================================================
-   NOTAS DE PORTABILIDADE (partindo deste dialeto BigQuery)
-   - Tabelas totalmente qualificadas em BigQuery: `projeto.dataset.tabela`
-     entre crases (obrigatório quando o projeto tem hífen).
-   - NTILE, ROUND, AVG, SUM, CASE, JOIN e GROUP BY funcionam igual nos
-     principais bancos (PostgreSQL, MySQL 8+, SQL Server, Snowflake).
-   - Ao adaptar para outros dialetos, o principal ajuste é DATE_TRUNC:
-       * PostgreSQL:  DATE_TRUNC('month', data_compra)::date
-       * MySQL:       DATE_FORMAT(data_compra, '%Y-%m-01')
-       * SQLite:      strftime('%Y-%m', data_compra)
-       * SQL Server:  DATEFROMPARTS(YEAR(data_compra), MONTH(data_compra), 1)
-   ===================================================================== */
