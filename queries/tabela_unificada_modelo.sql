@@ -4,16 +4,8 @@
    Dialeto: BigQuery (GoogleSQL / Standard SQL)
    ===================================================================== */
 
--- Ajuste o projeto e o dataset conforme o seu ambiente do BigQuery.
--- Todas as tabelas fonte (transacoes, scores_*, dim_*) devem estar no
--- mesmo dataset que a abt_fraude criada abaixo.
-
-
 /* ---------------------------------------------------------------------
-   0) CONSTRUÇÃO DA TABELA DE MODELAGEM (abt_fraude)
-   Une as 4 tabelas no grão de transação e remove registros de teste.
-   As dimensões (dim_paises, dim_categorias) não entram aqui — são usadas
-   apenas para enriquecer a análise.
+   CONSTRUÇÃO DA TABELA DE MODELAGEM (abt_fraude)
    --------------------------------------------------------------------- */
 CREATE OR REPLACE TABLE `unipds-503513.projeto_fraude.abt_fraude` AS (
     SELECT
